@@ -106,7 +106,7 @@ const ssJS = [
     'U', 'H', 'V', 'W', 'z', 'X', 'Y', 'j', 'K', '$', 'q', 'J', 'Q', 'Z',
     'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', '_x', '_y', '_z',
     'dx', 'dy', 'dz', 'hp', 'id', 'ip', 'ok', 'on', 'rx', 'ry', 'rz',
-    'ui', 'PI', 'bb' /* bb = bounding box */, 'ga', 'up', 'ws', 'to'
+    'ui', 'PI', 'bb' /* bb = bounding box */, 'ga', 'up', 'ws', 'to', 'ms'
 ]
 
 const home = [
