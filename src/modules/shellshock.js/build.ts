@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/no-useless-spread
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,12 +78,12 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             regex: (m as any).regex.source,
             after: false,
         })),
-        ...mappings.props.filter(m => m.regex && !m.after).map(m => ({
+        ...(mappings.propsEnabled ? mappings.props.filter(m => m.regex && !m.after).map(m => ({
             kind: 'prop' as const,
             name: m.name,
             regex: m.regex!.source,
             after: false,
-        })),
+        })) : []),
     ];
 
     const ast2RegexWork = [
@@ -100,14 +101,14 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
         }))
     ];
 
-    const ast3RegexWork = [
+    const ast3RegexWork = mappings.propsEnabled ? [
         ...mappings.props.filter(m => m.regex && m.after).map(m => ({
             kind: 'prop' as const,
             name: m.name,
             regex: m.regex!.source,
             after: true,
         })),
-    ];
+    ] : [];
 
     const ast1ChunkSize = Math.ceil(ast1RegexWork.length / numCores);
     const ast1Promise = Promise.all(
@@ -127,57 +128,6 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     const variableRenames: Record<string, string> = {};
     const functionRenames: Record<string, string> = {};
     const propertyRenames: Record<string, string> = {};
-
-    let commCodeVarName: string | null = null;
-
-    const commRegex = mappings.variables.find(e => e.name === 'CommCode' && e.regex)!;
-    const commRegexCompiled = new RegExp(commRegex.regex, 'g');
-    const commMatch = commRegexCompiled.exec(inputJS);
-    commCodeVarName = commMatch?.[1] ?? null;
-
-    if (commCodeVarName) {
-        const commCodePropertyMap: { [key: string]: string } = {};
-
-        visitAst(ast, {
-            VariableDeclarator(path) {
-                if (!t.isIdentifier(path.node.id)) return;
-                if (path.node.id.name !== commCodeVarName) return;
-                if (!path.node.init || !t.isObjectExpression(path.node.init)) return;
-
-                for (const prop of path.node.init.properties) {
-                    if (t.isObjectProperty(prop) && t.isIdentifier(prop.key)) {
-                        const obfuscatedKey = prop.key.name;
-
-                        let done = false;
-
-                        for (const [readableName, obfuscatedValue] of Object.entries(mappings.commCodes)) {
-                            if (obfuscatedValue === obfuscatedKey) {
-                                commCodePropertyMap[obfuscatedKey] = readableName;
-                                prop.key.name = readableName;
-                                done = true;
-                                break;
-                            }
-                        }
-
-                        if (!done) prop.key.name = `code${(prop.value as t.NumericLiteral).value}`;
-                    }
-                }
-            },
-            MemberExpression(path) {
-                if (!t.isIdentifier(path.node.object)) return;
-                if (path.node.object.name !== commCodeVarName) return;
-                if (path.node.computed) return;
-                if (!t.isIdentifier(path.node.property)) return;
-
-                const obfuscatedProp = path.node.property.name;
-                const readableProp = commCodePropertyMap[obfuscatedProp];
-
-                if (readableProp) path.node.property.name = readableProp;
-            }
-        });
-    } else console.warn('failed to find CommCode variable name');
-
-    console.log('[ast1] remapped CommCode in', benchmark());
 
     traverse(ast, { Program(path) { path.stop(); } });
 
@@ -756,7 +706,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
     const accurateNamesArray = Object.entries(accurateNames)
         .sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
-        .map(([_, value]) => value);
+        .map(([, value]) => value);
 
     for (let i = 0; i < 18; i++) accurateNamesArray.unshift('');
 
@@ -768,7 +718,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
     visitAst(ast2, {
         ClassDeclaration(path) {
-            for (const item of path.node.body.body) {
+            if (mappings.propsEnabled) for (const item of path.node.body.body) {
                 if (t.isClassMethod(item) && t.isIdentifier(item.key)) {
                     const newName = propertyRenames[item.key.name];
                     if (newName) item.key.name = newName;
@@ -780,7 +730,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         ClassExpression(path) {
-            for (const item of path.node.body.body) {
+            if (mappings.propsEnabled) for (const item of path.node.body.body) {
                 if (t.isClassMethod(item) && t.isIdentifier(item.key)) {
                     const oldName = item.key.name;
                     const newName = propertyRenames[oldName];
@@ -793,7 +743,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         ObjectExpression(path) {
-            for (const prop of path.node.properties) {
+            if (mappings.propsEnabled) for (const prop of path.node.properties) {
                 if (t.isObjectProperty(prop)) {
                     if (t.isIdentifier(prop.key) && !prop.computed) {
                         const oldKeyName = prop.key.name;
@@ -818,7 +768,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
                 return;
             }
 
-            if (t.isObjectPattern(path.node.id)) {
+            if (mappings.propsEnabled) if (t.isObjectPattern(path.node.id)) {
                 for (const prop of path.node.id.properties) {
                     if (t.isObjectProperty(prop)) {
                         if (t.isIdentifier(prop.key) && !prop.computed) {
@@ -849,6 +799,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         MemberExpression(path) {
+            if (!mappings.propsEnabled) return;
             if (path.node.computed) return;
             if (!t.isIdentifier(path.node.property)) return;
 
@@ -862,6 +813,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             if (newName && typeof newName === 'string') path.node.property.name = newName;
         },
         OptionalMemberExpression(path) {
+            if (!mappings.propsEnabled) return;
             if (path.node.computed) return;
             if (!t.isIdentifier(path.node.property)) return;
 
@@ -979,7 +931,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
     visitAst(ast3, {
         ClassDeclaration(path) {
-            for (const item of path.node.body.body) {
+            if (mappings.propsEnabled) for (const item of path.node.body.body) {
                 if (t.isClassMethod(item) && t.isIdentifier(item.key)) {
                     const oldName = item.key.name;
                     const newName = afterPropertyRenames[oldName];
@@ -992,7 +944,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         ClassExpression(path) {
-            for (const item of path.node.body.body) {
+            if (mappings.propsEnabled) for (const item of path.node.body.body) {
                 if (t.isClassMethod(item) && t.isIdentifier(item.key)) {
                     const oldName = item.key.name;
                     const newName = afterPropertyRenames[oldName];
@@ -1005,7 +957,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         ObjectExpression(path) {
-            for (const prop of path.node.properties) {
+            if (mappings.propsEnabled) for (const prop of path.node.properties) {
                 if (t.isObjectProperty(prop)) {
                     if (t.isIdentifier(prop.key) && !prop.computed) {
                         const oldKeyName = prop.key.name;
@@ -1020,7 +972,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         VariableDeclarator(path) {
-            if (t.isObjectPattern(path.node.id)) {
+            if (mappings.propsEnabled) if (t.isObjectPattern(path.node.id)) {
                 for (const prop of path.node.id.properties) {
                     if (t.isObjectProperty(prop)) {
                         if (t.isIdentifier(prop.key) && !prop.computed) {
@@ -1057,6 +1009,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             }
         },
         MemberExpression(path) {
+            if (!mappings.propsEnabled) return;
             if (path.node.computed) return;
             if (!t.isIdentifier(path.node.property)) return;
 

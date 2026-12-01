@@ -30,11 +30,6 @@ if (!mapFunc) {
     process.exit(1);
 }
 
-if (mapFunc === remapSSJS && !process.argv[3]) {
-    console.log('usage: bun . <JS file> <comm data>');
-    process.exit(1);
-}
-
 const remapResult = await mapFunc(js);
 
 const outDir = path.join(import.meta.dirname, '..', 'out');
