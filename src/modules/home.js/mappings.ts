@@ -183,7 +183,12 @@ const mappings: Mappings = {
         { name: "item-timer", renderContains: "equip_timerem" },
         { name: "notification-currency", renderContains: "vertical-align-middle width_1 egg-img" },
         { name: "physical-tag", renderContains: "img/pricetag_right.webp" },
-        { name: "vue-progress-outer", renderContains: "loading-progress-bar" }
+        { name: "vue-progress-outer", renderContains: "loading-progress-bar" },
+        { name: "friend-invite-toast", renderContains: "friend-invite-toast roundme_sm" },
+        { name: "friend-row", renderContains: "friend-row-empty" },
+        { name: "friend-code-panel", renderContains: "friend-code-panel" },
+        { name: "friend-settings", renderContains: "friend-settings f_row" },
+        { name: "progress-bar", renderContains: "loading-progress-outer centered_x" }
     ],
     variableRemaps: [
         // part of old CONSTANTS object
@@ -203,7 +208,16 @@ const mappings: Mappings = {
         { name: "localStorageUtil", regex: / = ([a-zA-Z0-9$_]{1,2})\.getItem\(/, objectParameters: { getItem: ["name"], setItem: ["name", "value"] } },
         { name: "renderMain", regex: /render: ([a-zA-Z0-9$_]{2}),\s*components: / },
         { name: "safeGlobal", regex: /= ([a-zA-Z0-9$_]{1,2})\.vueApp\?\.vueData/ },
-        { name: "typeUtils", regex: /return ([a-zA-Z0-9$_]{1,2})\.toBoolean\(this\./, objectParameters: { toBoolean: ["value"], toString: ["value"], toNumber: ["value", "fallback"] } }
+        { name: "typeUtils", regex: /return ([a-zA-Z0-9$_]{1,2})\.toBoolean\(this\./, objectParameters: { toBoolean: ["value"], toString: ["value"], toNumber: ["value", "fallback"] } },
+
+        { name: "getGiftProductImage", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*if \(e\.type === "bundle"\) \{\s*return "img\/store\/bundles\/"/, params: ["product"] },
+        { name: "renderedGiftCanvases", regex: /if \([a-z] && !([a-zA-Z0-9$_]{1,2})\.has\([a-z]\)\) \{\s*\1\.add\([a-z]\);\s*setTimeout\(\(\) => extern\.renderItemToCanvas/ },
+        { name: "isGiftProductOwned", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*return !!e\.itemIds && e\.itemIds\.length !== 0 && extern\.catalog\.findItemsByIds/, params: ["product"] },
+        { name: "getGiftItemIcon", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*return [a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+, e\.item_type_id\)\] \|\| "";/, params: ["item"] },
+        { name: "sameListBy", regex: /function ([a-zA-Z0-9$_]{1,2})\(e, t, i\) \{\s*return e\.length === t\.length && e\.every\(/, params: ["listA", "listB", "keyOf"] },
+        { name: "LOAD_BAR_PLAN", regex: /var ([a-zA-Z0-9$_]{1,2}) = \{\s*items: \[8, 800\],/ },
+        { name: "LOAD_BAR_ACCOUNT_STEP", regex: /account: ([a-zA-Z0-9$_]{1,2})\s*\}, [a-zA-Z0-9$_]{1,2}\)/ },
+        { name: "respawnAdTestTimers", regex: /([a-zA-Z0-9$_]{1,2})\.forEach\(e => clearTimeout\(e\)\);\s*\1 = \[\];/ }
     ],
     topLevelFunctions: [
         // the root Vue app options factory - `buildVueOptions(e)` is called once with the

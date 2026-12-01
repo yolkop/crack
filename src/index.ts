@@ -10,6 +10,8 @@ const start = Date.now();
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { webcrack } from 'webcrack';
+
 import pullFile from './util/pullFile';
 
 import remapHomeJS from './modules/home.js/build';
@@ -20,7 +22,14 @@ const MATCHING = {
     'createElementVNode': remapHomeJS
 } as const;
 
-const js: string = await pullFile(process.argv[2]);
+let js: string = await pullFile(process.argv[2]);
+
+const lineCount = js.split('\n').length;
+if (js.length / lineCount > 300) {
+    const crackStart = Date.now();
+    js = (await webcrack(js)).code;
+    console.log('[init] input was minified, webcracked in', ((Date.now() - crackStart) / 1000).toFixed(3) + 's');
+}
 
 const mappingKey = Object.keys(MATCHING).find(key => js.includes(key)) as keyof typeof MATCHING | undefined;
 const mapFunc = mappingKey ? MATCHING[mappingKey] : null;

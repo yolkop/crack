@@ -1,6 +1,6 @@
 import generate from '@babel/generator';
 import * as parser from '@babel/parser';
-import traverse from '@babel/traverse';
+import traverse, { type NodePath, type Scope } from '@babel/traverse';
 import * as t from '@babel/types';
 import fs from 'node:fs';
 
@@ -9,116 +9,94 @@ const isHome = input.includes('createElementVNode');
 
 const ast = parser.parse(input, { sourceType: 'module' });
 
-const suspicious = {
-    variables: new Set<string>(),
-    functions: new Set<string>(),
-    properties: new Set<string>(),
-    classes: new Set<string>(),
-    parameters: new Set<string>(),
+type Category = 'variables' | 'functions' | 'classes' | 'parameters';
+
+const suspicious: Record<Category, Map<string, number[]>> = {
+    variables: new Map(),
+    functions: new Map(),
+    classes: new Map(),
+    parameters: new Map()
 };
 
-const isObfuscated = (name: string) => {
-    if (isHome) return /^[a-zA-Z$_]([a-zA-Z0-9$_]?)$/.test(name);
-    else return /^[a-zA-Z$_][a-zA-Z0-9$_]$/.test(name);
-}
+const ssJS = [
+    'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', '_x', '_y', '_z',
+    'dx', 'dy', 'dz', 'hp', 'id', 'ip', 'ok', 'on', 'rx', 'ry', 'rz',
+    'ui', 'PI', 'bb', 'ga', 'up', 'ws', 'to', 'ms'
+];
 
-const shadowGenIdx = input.indexOf('var shadowGen;');
-const shadowGenPos = shadowGenIdx === -1 ? 0 : shadowGenIdx;
+const home = [
+    'ad', 'cx', 'cy', 'dx', 'dy', 'ga', 'id', 'ok', 'on',
+    'no', 'ps', 'rx', 'ry', 'ui', 'up'
+];
+
+const known = new Set(isHome ? home : ssJS);
+
+let topScope: Scope | null = null;
+
+const findTopScope = (program: NodePath<t.Program>): Scope => {
+    const body = program.get('body');
+    if (body.length !== 1 || !body[0].isExpressionStatement()) return program.scope;
+
+    let expr: NodePath = body[0].get('expression');
+    if (expr.isUnaryExpression()) expr = expr.get('argument');
+    if (!expr.isCallExpression()) return program.scope;
+
+    const callee = expr.get('callee');
+    return callee.isFunction() ? callee.scope : program.scope;
+};
+
+const isObfuscated = (path: NodePath<t.Identifier>): boolean => {
+    const { name } = path.node;
+    if (known.has(name)) return false;
+    if (/^[a-zA-Z$_][a-zA-Z0-9$_]$/.test(name)) return true;
+    return name.length === 1 && path.scope.getBinding(name)?.scope === topScope;
+};
+
+const flag = (category: Category, path: NodePath<t.Identifier>) => {
+    const line = path.node.loc?.start.line ?? 0;
+    const lines = suspicious[category].get(path.node.name);
+    if (lines) lines.push(line);
+    else suspicious[category].set(path.node.name, [line]);
+};
+
+const inCommSwitch = (path: NodePath) => !!path.findParent(p =>
+    t.isSwitchStatement(p.node) &&
+    t.isIdentifier(p.node.discriminant) &&
+    p.node.cases.some(c => c.consequent.some(s => generate(s).code.includes('isMoreDataAvailable'))));
 
 traverse(ast, {
+    Program(path) {
+        topScope = findTopScope(path);
+    },
     Identifier(path) {
-        const { name } = path.node;
-        if (!isObfuscated(name)) return;
+        if (!isObfuscated(path)) return;
 
         const parent = path.parent;
 
         if (t.isVariableDeclarator(parent) && parent.id === path.node) {
-            const inCommSwitch = path.findParent(p =>
-                t.isSwitchStatement(p.node) &&
-                t.isIdentifier(p.node.discriminant) &&
-                p.node.cases.some(c => c.consequent.some(s => generate(s).code.includes('isMoreDataAvailable')))
-            );
-            if (!inCommSwitch) suspicious.variables.add(name);
-            return;
+            if (!inCommSwitch(path)) flag('variables', path);
+        } else if ((t.isFunctionDeclaration(parent) || t.isFunctionExpression(parent)) && parent.id === path.node) {
+            flag('functions', path);
+        } else if ((t.isClassDeclaration(parent) || t.isClassExpression(parent)) && parent.id === path.node) {
+            flag('classes', path);
+        } else if (t.isFunction(parent) && path.listKey === 'params') {
+            flag('parameters', path);
         }
-
-        if (t.isFunctionDeclaration(parent) && parent.id === path.node) {
-            suspicious.functions.add(name);
-            return;
-        }
-
-        if (t.isFunctionExpression(parent) && parent.id === path.node) {
-            suspicious.functions.add(name);
-            return;
-        }
-
-        if ((t.isClassDeclaration(parent) || t.isClassExpression(parent)) && parent.id === path.node) {
-            suspicious.classes.add(name);
-            return;
-        }
-
-        // any function/method parameter - a plain identifier directly in the params list
-        // (destructured/rest/default params aren't flagged here, just the simple case)
-        if (t.isFunction(parent) && path.listKey === 'params') {
-            suspicious.parameters.add(name);
-            return;
-        }
-
-        if (path.node.start && path.node.start < shadowGenPos) return;
-
-        if (t.isObjectProperty(parent) && parent.key === path.node && !parent.computed) {
-            const isCommCodeThingy = path.findParent(p =>
-                t.isVariableDeclarator(p.node) &&
-                t.isIdentifier(p.node.id) &&
-                p.node.id.name === 'CommCode'
-            );
-
-            if (!isCommCodeThingy && !isHome) suspicious.properties.add(name);
-            return;
-        }
-
-        if (t.isClassMethod(parent) && parent.key === path.node && !parent.computed) {
-            if (!isHome) suspicious.properties.add(name);
-            return;
-        }
-
-        if (t.isClassProperty(parent) && parent.key === path.node && !parent.computed) {
-            if (!isHome) suspicious.properties.add(name);
-            return;
-        }
-
-        if ((t.isMemberExpression(parent) || t.isOptionalMemberExpression(parent)) && parent.property === path.node && !parent.computed) {
-            const grandParent = path.parentPath.parent;
-            if (t.isAssignmentExpression(grandParent) && t.isStringLiteral(grandParent.right) && grandParent.right.value === path.node.name) return;
-            if (t.isAssignmentExpression(grandParent) && t.isNumericLiteral(grandParent.right)) return;
-            if (!isHome) suspicious.properties.add(name);
-            return;
-        }
-    },
-    FunctionDeclaration(path) {
-        if (path.node.id && isObfuscated(path.node.id.name)) suspicious.functions.add(path.node.id.name);
     }
 });
 
-const ssJS = [
-    'e', 't', 'i', 'n', 'a', 's', 'r', 'o', 'l', 'c', 'h', 'f', 'u', 'm', 'd', 'p', '_', 'v', 'g', 'y',
-    'S', 'E', 'A', 'C', 'R', 'T', 'N', 'M', 'I', 'x', 'b', 'P', 'w', 'O', 'D', 'L', 'F', 'k', 'B', 'G',
-    'U', 'H', 'V', 'W', 'z', 'X', 'Y', 'j', 'K', '$', 'q', 'J', 'Q', 'Z',
-    'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', '_x', '_y', '_z',
-    'dx', 'dy', 'dz', 'hp', 'id', 'ip', 'ok', 'on', 'rx', 'ry', 'rz',
-    'ui', 'PI', 'bb' /* bb = bounding box */, 'ga', 'up', 'ws', 'to', 'ms'
-]
-
-const home = [
-    'ad', 'cx', 'cy', 'dx', 'dy', 'ga', 'id', 'ok', 'on',
-    'no', 'ps', /* playstation */ 'rx', 'ry', 'ui', 'up'
-]
-
-const known = new Set(isHome ? home : ssJS);
+let total = 0;
 
 for (const [category, names] of Object.entries(suspicious)) {
-    const filtered = [...names].filter(n => !known.has(n)).sort();
-    if (filtered.length === 0) continue;
-    console.log(`\n[${category}] ${filtered.length} suspicious names:`);
-    for (const name of filtered) console.log(`  ${name}`);
+    if (names.size === 0) continue;
+
+    total += names.size;
+    console.log(`\n[${category}] ${names.size} suspicious names:`);
+
+    for (const [name, lines] of [...names].sort(([a], [b]) => a.localeCompare(b))) {
+        const shown = lines.slice(0, 5).join(', ') + (lines.length > 5 ? `, +${lines.length - 5}` : '');
+        console.log(`  ${name.padEnd(4)} line ${shown}`);
+    }
 }
+
+if (total === 0) console.log('nothing suspicious found');

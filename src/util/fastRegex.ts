@@ -114,16 +114,23 @@ export const getAnchor = (source: string): string | null => {
     return anchor;
 };
 
-export const execFirst = (text: string, source: string): RegExpExecArray | null => {
-    const regex = new RegExp(source, 'g');
+export const execMany = (text: string, source: string, limit: number): RegExpExecArray[] => {
+    const regex = new RegExp(source, 'gd');
     const anchor = getAnchor(source);
 
     if (anchor !== null) {
         const position = text.indexOf(anchor);
-        if (position === -1) return null;
+        if (position === -1) return [];
 
         regex.lastIndex = Math.max(0, position - WINDOW);
     }
 
-    return regex.exec(text);
+    const matches: RegExpExecArray[] = [];
+
+    for (let match = regex.exec(text); match && matches.length < limit; match = regex.exec(text)) {
+        matches.push(match);
+        if (match[0] === '') regex.lastIndex++;
+    }
+
+    return matches;
 };

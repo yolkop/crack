@@ -261,6 +261,13 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     // components, another for a smaller locally-registered set).
     let componentRegistryIdx = 0;
 
+    const freeName = (wanted: string): string => {
+        const taken = new Set(Object.values(variableRenames));
+        let name = wanted;
+        for (let n = 2; taken.has(name); n++) name = `${wanted}${n}`;
+        return name;
+    };
+
     for (const [registryVarName, registryPath] of topLevel) {
         const registryObj = registryPath.node.init as t.ObjectExpression;
         const entries = registryObj.properties.filter((p): p is t.ObjectProperty => t.isObjectProperty(p) && t.isIdentifier(p.value));
@@ -277,8 +284,12 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
             const varName = (prop.value as t.Identifier).name;
             if (!topLevelVars.has(varName)) continue;
+            if (Object.hasOwn(variableRenames, varName)) {
+                matched++;
+                continue;
+            }
 
-            addMapping(variableRenames, varName, kebabToPascal(componentName));
+            addMapping(variableRenames, varName, freeName(kebabToPascal(componentName)));
             matched++;
         }
 
@@ -314,7 +325,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             if (!topLevelVars.has(varName) && !topLevelFunctions.has(varName)) return;
             if (Object.hasOwn(variableRenames, varName)) return;
 
-            addMapping(variableRenames, varName, readableName);
+            addMapping(variableRenames, varName, freeName(readableName));
         }
     });
 
@@ -348,8 +359,11 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
             let bestMatch: { name: string; score: number } | null = null;
             let secondBestScore = 0;
+            const taken = new Set(Object.values(variableRenames));
 
             for (const mapping of mappings.components) {
+                if (taken.has(kebabToPascal(mapping.name))) continue;
+
                 const mappingKeys = new Set([
                     ...(mapping.dataProps ?? []),
                     ...(mapping.computedProps ?? []),
@@ -380,9 +394,6 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     console.log(`mapped ${Object.keys(variableRenames).length} component variable(s) after strict key match`);
 
     benchmark('pass 3 strict');
-    const lenientMatched = matchRemainingComponents(1);
-    benchmark('pass 3 lenient');
-    console.log(`lenient key match caught ${lenientMatched} more component variable(s)`);
 
     // pass 3d: manual fallback for components too generic to key-match at all (few/no
     // distinctive data/computed/methods/watch names) - if a literal substring from
@@ -416,6 +427,10 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
     benchmark('pass 3d');
     console.log(`manual renderContains match caught ${manualMatched} more component variable(s)`);
+
+    const lenientMatched = matchRemainingComponents(1);
+    benchmark('pass 3 lenient');
+    console.log(`lenient key match caught ${lenientMatched} more component variable(s)`);
     console.log(`mapped ${Object.keys(variableRenames).length} component variable(s)`);
 
     // log anything from mappings.ts that never ended up matching any variable, by any pass -
@@ -664,7 +679,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     // `var st = { chwOnClick(e) {...}, ... };` named `chwMethods` by the `window.*` pass) -
     // these ARE the methods/computed dict themselves, not wrapped in their own sub-object.
     for (const windowGroup of mappings.windowGroups) {
-        const paramsMap = { ...(windowGroup.methodParams ?? {}), ...(windowGroup.computedParams ?? {}) };
+        const paramsMap = { ...windowGroup.methodParams, ...windowGroup.computedParams };
         if (Object.keys(paramsMap).length === 0) continue;
 
         const oldName = Object.entries(variableRenames).find(([, newName]) => newName === windowGroup.name)?.[0];
@@ -1081,13 +1096,34 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
 
     const qrConfig = mappings.qrcode;
 
-    const qrCandidates = [...topLevelVars.values()]
-        .filter(declPath => !!unwrapQrFunction(declPath.get('init')))
-        .map(declPath => ({ declPath, source: inputJS.slice(declPath.node.init!.start!, declPath.node.init!.end!) }));
+    interface QrCandidate {
+        declPath: NodePath<t.VariableDeclarator | t.FunctionDeclaration>;
+        id: t.Identifier;
+        scope: Scope;
+        fnPath: NodePath<t.Function>;
+        block: NodePath | null;
+        source: string;
+    }
+
+    const qrCandidates: QrCandidate[] = [
+        ...[...topLevelVars.values()].flatMap(declPath => {
+            const fnPath = unwrapQrFunction(declPath.get('init'));
+            const init = declPath.node.init!;
+            return fnPath ? [{ declPath, id: declPath.node.id as t.Identifier, scope: declPath.scope, fnPath, block: declPath.parentPath?.parentPath ?? null, source: inputJS.slice(init.start!, init.end!) }] : [];
+        }),
+        ...[...topLevelFunctions.values()].map(fnDeclPath => ({
+            declPath: fnDeclPath,
+            id: fnDeclPath.node.id!,
+            scope: fnDeclPath.parentPath.scope,
+            fnPath: fnDeclPath as NodePath<t.Function>,
+            block: fnDeclPath.parentPath,
+            source: inputJS.slice(fnDeclPath.node.start!, fnDeclPath.node.end!)
+        }))
+    ];
 
     const qrClaimed = new Set<NodePath>();
     const qrMissing: string[] = [];
-    const qrMatches: { declPath: NodePath<t.VariableDeclarator>; qrModule: (typeof qrConfig.modules)[number] }[] = [];
+    const qrMatches: { candidate: QrCandidate; qrModule: (typeof qrConfig.modules)[number] }[] = [];
 
     for (const qrModule of qrConfig.modules) {
         const found = qrCandidates.find(candidate =>
@@ -1102,17 +1138,14 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
         }
 
         qrClaimed.add(found.declPath);
-        qrMatches.push({ declPath: found.declPath, qrModule });
+        qrMatches.push({ candidate: found, qrModule });
     }
 
-    for (const { declPath, qrModule } of qrMatches) {
-        renameQrBatch(declPath.scope, [[(declPath.node.id as t.Identifier).name, qrModule.name]]);
+    for (const { candidate: { id, scope, fnPath, block }, qrModule } of qrMatches) {
+        renameQrBatch(scope, [[id.name, qrModule.name]]);
 
-        const currentName = (declPath.node.id as t.Identifier).name;
-        const fnPath = unwrapQrFunction(declPath.get('init'));
-        if (fnPath) applyQrSpec(fnPath, qrModule);
-
-        const block = declPath.parentPath?.parentPath;
+        const currentName = id.name;
+        applyQrSpec(fnPath, qrModule);
 
         if (qrModule.statics && block?.isBlockStatement()) {
             for (const stmt of block.get('body')) {
