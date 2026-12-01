@@ -170,6 +170,42 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     // renames a function's first N params, positionally, to `names` - used by variableRemaps'
     // `params` (pass 0), the render function/renderList passes further down, and mappings.ts'
     // `topLevelFunctions` (pass 6b).
+    let globalUses: Map<string, NodePath[]> | null = null;
+
+    const globalUsesOf = (name: string): NodePath[] => {
+        if (!globalUses) {
+            const uses = new Map<string, NodePath[]>();
+            traverse(ast, {
+                ReferencedIdentifier(path) {
+                    const { name } = path.node as t.Identifier;
+                    if (path.scope.getBinding(name)) return;
+                    const list = uses.get(name);
+                    if (list) list.push(path);
+                    else uses.set(name, [path]);
+                }
+            });
+            globalUses = uses;
+        }
+
+        return globalUses.get(name) ?? [];
+    };
+
+    const isRenameSafe = (binding: Binding, newName: string): boolean => {
+        const { scope } = binding;
+
+        const own = scope.getOwnBinding(newName);
+        if (own && own !== binding) return false;
+
+        const existing = scope.getBinding(newName);
+        if (existing && existing !== binding && [...existing.referencePaths, ...existing.constantViolations].some(use => use.isDescendant(scope.path))) return false;
+        if (!existing && globalUsesOf(newName).some(use => use.isDescendant(scope.path))) return false;
+
+        return [...binding.referencePaths, ...binding.constantViolations].every(use => {
+            for (let s: Scope | null = use.scope; s && s !== scope; s = s.parent) if (s.hasOwnBinding(newName)) return false;
+            return true;
+        });
+    };
+
     const renameLeadingParams = (fnPath: NodePath<t.Function>, names: string[]) => {
         const params = fnPath.get('params') as NodePath<t.Node>[];
 
@@ -181,11 +217,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             if (oldName === newName) return;
 
             const binding = fnPath.scope.getBinding(oldName);
-            if (!binding) return;
-
-            // don't rename into a name that's already bound to something else in scope
-            const existing = fnPath.scope.getBinding(newName);
-            if (existing && existing !== binding) return;
+            if (!binding || !isRenameSafe(binding, newName)) return;
 
             fnPath.scope.rename(oldName, newName);
         });
@@ -768,11 +800,7 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
             if (oldParamName === newParamName) return;
 
             const binding = fnPath.scope.getBinding(oldParamName);
-            if (!binding) return;
-
-            // don't rename into a name that's already bound to something else in scope
-            const existing = fnPath.scope.getBinding(newParamName);
-            if (existing && existing !== binding) return;
+            if (!binding || !isRenameSafe(binding, newParamName)) return;
 
             fnPath.scope.rename(oldParamName, newParamName);
         });

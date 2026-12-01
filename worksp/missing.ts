@@ -21,7 +21,7 @@ const suspicious: Record<Category, Map<string, number[]>> = {
 const ssJS = [
     'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', '_x', '_y', '_z',
     'dx', 'dy', 'dz', 'hp', 'id', 'ip', 'ok', 'on', 'rx', 'ry', 'rz',
-    'ui', 'PI', 'bb', 'ga', 'up', 'ws', 'to', 'ms'
+    'ui', 'PI', 'bb', 'ga', 'up', 'ws', 'to', 'ms', 'fn'
 ];
 
 const home = [

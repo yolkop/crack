@@ -579,18 +579,24 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
         const functionMappings = new Map<string, FunctionMapping>(mappings.functions.map(m => [m.name, m]));
 
         const renameParams = (fn: NodePath<t.Function>, names: string[] | undefined, label: string) => {
+            const paramId = (param: t.Node) => t.isAssignmentPattern(param) ? param.left : t.isRestElement(param) ? param.argument : param;
+
             if (!names) {
-                if (fn.node.params.length) paramIssues.push(`${label}(${describeParams(fn.node.params)}): not mapped`);
+                if (fn.node.params.some(param => t.isIdentifier(paramId(param)))) paramIssues.push(`${label}(${describeParams(fn.node.params)}): not mapped`);
                 return;
             }
 
-            fn.node.params.forEach((param, i) => {
-                const name = names[i];
-                if (!name || !t.isIdentifier(param) || param.name === name) return;
+            const missing = fn.node.params.filter((param, i) => !names[i] && t.isIdentifier(paramId(param)));
+            if (missing.length) paramIssues.push(`${label}(${describeParams(fn.node.params)}): ${missing.length} of ${fn.node.params.length} not mapped`);
 
-                const binding = fn.scope.getOwnBinding(param.name);
+            fn.node.params.forEach((param, i) => {
+                const id = t.isAssignmentPattern(param) ? param.left : t.isRestElement(param) ? param.argument : param;
+                const name = names[i];
+                if (!name || !t.isIdentifier(id) || id.name === name) return;
+
+                const binding = fn.scope.getOwnBinding(id.name);
                 if (binding && renameBinding(round, binding, name, false) === null)
-                    paramIssues.push(`${label}: param ${param.name} -> ${name} conflicts with an existing name`);
+                    paramIssues.push(`${label}: param ${id.name} -> ${name} conflicts with an existing name`);
             });
         };
 

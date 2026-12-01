@@ -1,1 +1,0 @@
-https://github.com/BabylonJS/Babylon.js/releases/download/7.21.1/cdnSnapshot.zip
