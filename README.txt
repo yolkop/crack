@@ -27,25 +27,13 @@
     1. install Bun
     2. `bun install`
 
-    SHELLSHOCK.JS USAGE INSTRUCTIONS:
-    1. obtain the JS file
-    2. prepare the JS file for remapping (bun process <filepath>)
-    3. run the output through webcrack (https://webcrack.netlify.app)
-    4. obtain a commcode file (formatted https://x.yolkbot.xyz/comm/nameToVar.json)
-    5. save files from steps 3 and 4 to the filesystem or have a URL ready
-    6. `bun . {path or link to JS file} {path or link to commcode file}
-    7. wait 10 seconds
-    8. observe out dir
-    9. profit
-
-    HOME.JS USAGE INSTRUCTIONS:
-    1. obtain the JS file
-    2. run the JS file through webcrack (https://webcrack.netlify.app)
-    3. save the file from step 2 to the filesystem or have a URL ready
-    4. `bun . {path or link to JS file}`
-    5. wait 10 seconds
-    6. observe out dir
-    7. profit
+    USAGE INSTRUCTIONS:
+    1. obtain either the home.js or shellshock.js file
+       -> crack autodetects which one it is
+    2. `bun . {path or link to JS file}`
+    3. wait 2-3 seconds
+    4. observe out dir
+    5. profit
 
     ---
 

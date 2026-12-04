@@ -1,4 +1,4 @@
-import traverse, { type Binding, type NodePath, type Scope } from '@babel/traverse';
+import type { Binding } from '@babel/traverse';
 import * as t from '@babel/types';
 
 export const sortClassMembers = (classBody: t.ClassBody): void => {
@@ -55,69 +55,6 @@ export const sortClassMembers = (classBody: t.ClassBody): void => {
         : [...orderedAccessors, ...methods];
 };
 
-export const walkAst = (root: t.Node, enter: (node: t.Node, parent: t.Node | null) => void, exit?: (node: t.Node) => void) => {
-    const walk = (node: t.Node, parent: t.Node | null) => {
-        enter(node, parent);
-
-        const keys = t.VISITOR_KEYS[node.type];
-        if (keys) for (const key of keys) {
-            const child = (node as any)[key];
-
-            if (Array.isArray(child)) {
-                for (const item of child) if (item) walk(item, node);
-            } else if (child) walk(child, node);
-        }
-
-        if (exit) exit(node);
-    };
-
-    walk(root, null);
-};
-
-export const visitAst = (root: t.Node, visitors: Record<string, (path: { node: any; parent: any }) => void>) => {
-    const shim = { node: null as any, parent: null as any };
-
-    walkAst(root, (node, parent) => {
-        const visitor = visitors[node.type];
-        if (!visitor) return;
-
-        shim.node = node;
-        shim.parent = parent;
-        visitor(shim);
-    });
-};
-
-export const visitAstScoped = (root: t.Node, visitors: Record<string, (path: { node: any; parent: any; scope: Scope | undefined }) => void>) => {
-    const stack: t.Node[] = [];
-    const scopeCache = (traverse as any).cache.scope as WeakMap<t.Node, Scope>;
-
-    const shim = {
-        node: null as any,
-        parent: null as any,
-        get scope(): Scope | undefined {
-            for (let i = stack.length - 1; i >= 0; i--) {
-                const scope = scopeCache.get(stack[i]);
-                if (scope && scope.block === stack[i]) return scope;
-            }
-
-            return undefined;
-        }
-    };
-
-    walkAst(root, (node, parent) => {
-        stack.push(node);
-
-        const visitor = visitors[node.type];
-        if (!visitor) return;
-
-        shim.node = node;
-        shim.parent = parent;
-        visitor(shim);
-    }, () => {
-        stack.pop();
-    });
-};
-
 export const getObjectKeys = (node: t.ObjectExpression): string[] => node.properties
     .filter(p => t.isObjectProperty(p) && t.isIdentifier(p.key))
     .map(p => (p as t.ObjectProperty).key)
@@ -154,26 +91,7 @@ export const addMapping = (map: IdentifierMapping, oldName: string, newName: str
     map[oldName] = newName;
 }
 
-// renames a function/constructor's params (and every reference to them within its
-// own scope) to the given clean names, matched up positionally. only touches plain
-// identifier params - destructured/rest/default params are left alone.
-export const renameParamsByPosition = (fnPath: NodePath<t.Function>, newNames: string[]) => {
-    fnPath.node.params.forEach((param, i) => {
-        const newName = newNames[i];
-        if (!newName || !t.isIdentifier(param)) return;
-
-        const oldName = param.name;
-        if (oldName === newName) return;
-
-        try {
-            fnPath.scope.rename(oldName, newName);
-        } catch (e) {
-            console.warn(`failed to rename param ${oldName} -> ${newName}:`, e);
-        }
-    });
-};
-
-const collectBindingIdentifiers = (binding: Binding): Set<t.Identifier> => {
+export const collectBindingIdentifiers = (binding: Binding): Set<t.Identifier> => {
     const oldName = binding.identifier.name;
     const ids = new Set<t.Identifier>([binding.identifier]);
 

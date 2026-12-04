@@ -25,7 +25,6 @@ const categories: Record<string, string[]> = {
     objects: mappings.objects.map(m => m.name),
     constants: mappings.constants.map(m => m.name),
     variables: mappings.variables.map(m => m.name),
-    props: mappings.props.map(m => m.name),
     commSwitch: mappings.commSwitch.map(m => m.name)
 };
 
