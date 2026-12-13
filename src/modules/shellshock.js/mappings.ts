@@ -94,6 +94,7 @@ const mappings: Mappings = {
                 sendKept: ['job', 'blob'], keepPicture: ['itemId', 'pixels'], forgetPicture: ['itemId'], fetchItems: ['game', 'preloader'],
                 openSocket: ['socketId', 'url', 'handOverCode'], socketFrame: ['socketId', 'socket', 'data'], receiveFrame: ['match', 'data'],
                 loadMatch: ['matchId', 'socketId', 'mapData', 'mapFilename', 'mapHash', 'skybox', 'itemsJson', 'soundNames', 'lightmap', 'ownItemMeshes'],
+                setVisible: ['visible'], setHalfRate: ['halfRate'], gpuBehind: ['now'],
                 startMatch: ['match', 'offlineStart'], held: ['match'], setHeld: ['match', 'key', 'value'], step: ['match', 'now', 'render'], stopStalePad: ['match', 'now'],
                 pump: ['match', 'deltaTime', 'frames'], postFrame: ['match'], takeEvents: ['match'], frameSeen: ['match'], flush: ['match'], call: ['match', 'method', 'args'], endMatch: ['match']
             }
@@ -103,7 +104,8 @@ const mappings: Mappings = {
         {
             name: 'GameSession', hasProps: ['addCanvasListeners', 'captureKeys', 'challengeReroll'], constructorParams: ['host', 'ws', 'offline'], methodParams: {
                 fail: ['err'], onEngine: ['msg'], call: ['method', 'args'], command: ['cmd'], commandJson: ['json'], onFrame: ['deltaTime','eventsJson', 'hudJson', 'slowJson', 'frames'],
-                after: ['ms', 'fn'], every: ['ms', 'fn'], player: ['id'], displayName: ['player'], onEvent: ['event', 'hud'], onKilled: ['event', 'hud'], onMyStreak: ['event', 'hud'],
+                setTouchLock: ['locked'], touchButton: ['control'], remember: ['roster', 'myId'],
+                after: ['ms', 'fn'], every: ['ms', 'fn'],player: ['id'], displayName: ['player'], onEvent: ['event', 'hud'], onKilled: ['event', 'hud'], onMyStreak: ['event', 'hud'],
                 streakBadge: ['streakType', 'visible'], onTeamChanged: ['event', 'hud'], onPing: ['ms'], setPaused: ['paused'], setRespawnTime: ['seconds'], holdForAd: ['hold'],
                 sendGameAction: ['action'], challengeReroll: ['uniqueId'], previewFieldOfView: ['fov'], inputResult: ['flags'], onKeyDown: ['event'], onKeyUp: ['event'],
                 onMouseDown: ['event'], onMouseUp: ['event'], onWheel: ['event'], onChatKeyDown: ['event'], sendChat: ['text'], parseChatFlags: ['text'],
@@ -121,7 +123,10 @@ const mappings: Mappings = {
                 poseWithStamp: ['stampItem', 'stampX', 'stampY'], scale: ['idx'], poseWithColor: ['colorIdx'], photoBoothHideItem: ['val'], grenadeExplosionPreview: ['grenadeItem'], eggDamage: ['reset']
             }
         },
-        { name: 'ItemRenderer', hasProps: ['renderToCanvas', 'renderStampToCanvas'], constructorParams: ['host'], methodParams: { renderToCanvas: ['item', 'destCanvas', 'callback'], renderStampToCanvas: ['stampItem', 'destCanvas', 'callback'], clearCanvas: ['canvas'], want: ['canvas', 'item'], stillWants: ['canvas', 'item'], blank: ['canvas'], done: ['jobId', 'bitmap'] } }
+        { name: 'ItemRenderer', hasProps: ['renderToCanvas', 'renderStampToCanvas'], constructorParams: ['host'], methodParams: { renderToCanvas: ['item', 'destCanvas', 'callback'], renderStampToCanvas: ['stampItem', 'destCanvas', 'callback'], clearCanvas: ['canvas'], want: ['canvas', 'item'], stillWants: ['canvas', 'item'], blank: ['canvas'], done: ['jobId', 'bitmap'] } },
+        { name: 'SoundChannel', hasProps: ['dispose', 'getVolume', 'play', 'setVolume'], constructorParams: [], methodParams: { play: ['name'], setVolume: ['volume'] } },
+        { name: 'TouchControls', hasProps: ['lookByStick', 'pointerDown', 'releaseAll'], constructorParams: ['match'], methodParams: { pointerDown: ['event'], pointerMove: ['event'], pointerUp: ['event'], press: ['control', 'down'], release: ['finger'], setAim: ['on'], show: ['visible'], tap: ['control'] } },
+        { name: 'TouchStick', hasProps: ['held', 'hold', 'place'], constructorParams: ['className'], methodParams: { hold: ['x', 'y', 'visible'], move: ['x', 'y'], place: ['x', 'y'] } }
     ],
     functions: [
         { name: 'Grenade', hasCode: 'this.ttl = 0', params: ['scene'], methodParams: { update: [], remove: [], collidesWithMap: [], throw: ['player', 'pos', 'vec'] } },
@@ -137,7 +142,7 @@ const mappings: Mappings = {
         { name: 'clickedHouseLink', hasCode: '.openEquipSwitchTo', params: ['linkObj'] },
         { name: 'GrenadeActor', hasCode: 'this.scene.getMaterialByName("emissive")', params: ['grenade'], methodParams: { dispose: [], throw: [], update: ['delta'], remove: [], bounce: [], stop: [] } },
         { name: 'SpatulaActor', hasCode: 'this.spatula = ', params: ['spatula2', 'scene'], methodParams: { dispose: [], drop: [], update: ['delta'], capture: ['player'] } },
-        { name: 'gaSessionPlayTime', hasCode: '"trackCustom"', params: ['startTime', 'map2'] },
+        { name: 'gaSessionPlayTime', hasCode: '"game", "play time"', params: ['startTime', 'map2'] },
         { name: 'newga', hasCode: 'user_properties', params: [] },
         { name: 'checkGDPRFuckFuckFUCK', hasCode: 'localStore.getItem("consent")', params: [] },
         { name: 'doRewardsResponse', hasCode: 'reward_title', params: ['rewardResponse', 'callbacks', 'rewardTitle', 'bundlerArtifact'] },
@@ -400,7 +405,7 @@ const mappings: Mappings = {
         { name: 'cacheThumbnail', regex: /function ([A-Za-z0-9$_]+)\(e, t\) \{\s*const i = [A-Za-z0-9$_]+\(e, t\);\s*if \(i !== null && typeof t\.toBlob == "function"\)/, after: true },
         { name: 'isThumbnailCurrent', regex: /function ([A-Za-z0-9$_]+)\(e, t\) \{\s*return [A-Za-z0-9$_]+\.get\(e\) === t && e\.isConnected !== false/, after: true },
         { name: 'runThumbnailCallback', regex: /function ([A-Za-z0-9$_]+)\(e\) \{\s*if \(e\) \{\s*try \{\s*e\(\);\s*\} catch \(e\) \{\s*console\.error\("\[lazySkins\] a thumbnail callback failed:"/, after: true },
-        { name: 'getTurnstileSiteKey', regex: /function ([A-Za-z0-9$_]+)\(\) \{\s*if \(typeof TURNSTILE_SITEKEY == "string"/, after: true },
+        { name: 'getTurnstileSiteKey', regex: /function ([A-Za-z0-9$_]+)\(\) \{\s*var [a-z] = typeof TURNSTILE_SITEKEY == "string"/, after: true, params: [] },
         { name: 'getPlatform', regex: /function ([A-Za-z0-9$_]+)\(\) \{\s*if \(typeof crazyGamesActive != "undefined"/, after: true },
         { name: 'getTurnstileBox', hasCode: '.id = "turnstileBox"' },
         { name: 'createTurnstileRun', regex: /function ([A-Za-z0-9$_]+)\(e, t\) \{\s*var i = \{\s*stage: "script",/, after: true },
@@ -454,7 +459,18 @@ const mappings: Mappings = {
         { name: 'waitForOwnItemsSettled', regex: /async function ([A-Za-z0-9$_]+)\(\) \{\s*await PaperDoll\.ownItemsSettled\(/, after: true, params: [] },
         { name: 'getPaperDoll', hasCode: 'return PaperDoll.get({', after: true, params: [] },
         { name: 'normalizeGiftLinksTheme', regex: /function ([A-Za-z0-9$_]+)\(e\) \{\s*if \(e === "christmas"\) \{\s*return "christmas";/, params: ['theme'] },
-        { name: 'createTurnstileRun', regex: /function ([A-Za-z0-9$_]+)\(e, a\) \{\s*var t = \{\s*stage: "script",/, params: ['siteKey', 'handlers'] }
+        { name: 'createTurnstileRun', regex: /function ([A-Za-z0-9$_]+)\(e, a\) \{\s*var t = \{\s*stage: "script",/, params: ['siteKey', 'handlers'] },
+        { name: 'setRenderHalfRate', hasCode: 'renderHost.send(["halfRate",', after: true, params: ['halfRate'] },
+        { name: 'createDiv', regex: /function ([A-Za-z0-9$_]+)\(e\) \{\s*const a = document\.createElement\("div"\);\s*a\.className = e;/, params: ['className'] },
+        { name: 'api_friendRequestList', hasCode: 'cmd: "friendRequestList"', params: ['onSuccess', 'onError'] },
+        { name: 'getFriendResponseStatus', hasCode: 'return "their_friend_limit";', params: ['response'] },
+        { name: 'isCurrentGame', regex: /function ([A-Za-z0-9$_]+)\(e\) \{\s*return !!e && typeof extern != "undefined"/, params: ['gameId'] },
+        { name: 'enterTouchFullscreen', hasCode: 'navigationUI: "hide"', params: [] },
+        { name: 'getInstallAppState', hasCode: 'localStore.getItem("installApp")', params: [] },
+        { name: 'setInstallAppState', hasCode: 'localStore.setItem("installApp"', params: ['changes'] },
+        { name: 'updateInstallAppOffer', hasCode: 'vueApp.installAppOffer = function', params: [] },
+        { name: 'promptInstallApp', hasCode: 'vueApp.showInstallAppPopup("auto")', params: [] },
+        { name: 'tryShowInstallApp', regex: /function ([A-Za-z0-9$_]+)\(\) \{\s*if \(getStoredNumber\("timesPlayed", 0\) > 0\)/, params: [] }
     ],
     // if they have ALL of the `hasKeys`, we name the object
     objects: [
@@ -822,7 +838,7 @@ const mappings: Mappings = {
         { name: 'turnstileMessage', regex: /"idle";\s*var [A-Za-z0-9$_]+ = \[\];\s*var [A-Za-z0-9$_]+ = null;\s*var ([A-Za-z0-9$_]+) = null;/, after: true },
         { name: 'turnstileContainer', regex: /"idle";\s*var [A-Za-z0-9$_]+ = \[\];\s*var [A-Za-z0-9$_]+ = null;\s*var [A-Za-z0-9$_]+ = null;\s*var ([A-Za-z0-9$_]+) = null;/, after: true },
         { name: 'turnstilePrewarm', regex: /"idle";\s*var [A-Za-z0-9$_]+ = \[\];\s*var [A-Za-z0-9$_]+ = null;\s*var [A-Za-z0-9$_]+ = null;\s*var [A-Za-z0-9$_]+ = null;\s*var ([A-Za-z0-9$_]+) = null;/, after: true },
-        { name: 'isTurnstileRunning', regex: /var ([A-Za-z0-9$_]+) = false;\s*function [A-Za-z0-9$_]+\(\) \{\s*if \(typeof TURNSTILE_SITEKEY/, after: true },
+        { name: 'isTurnstileRunning', regex: /var ([A-Za-z0-9$_]+) = false;\s*function [A-Za-z0-9$_]+\(\) \{\s*var [a-z] = typeof TURNSTILE_SITEKEY/, after: true },
         { name: 'WeaponClasses', regex: /var ([A-Za-z0-9$_]+) = \[\{\s*name: "Eggk47"/ },
         { name: 'renderHost', regex: /([A-Za-z0-9$_]+) \|\|= new RenderHost\(\)/, after: true },
         { name: 'gameSocket', regex: /([A-Za-z0-9$_]+) = new GameSocket\(/, after: true },
@@ -875,7 +891,11 @@ const mappings: Mappings = {
         { name: 'firstScript', regex: /([A-Za-z0-9$_]+)\.parentNode\.insertBefore\([A-Za-z0-9$_]+, \1\)/ },
         { name: 'giftLinksTheme', regex: /vueApp\.giftLinksTheme = ([A-Za-z0-9$_]+);/ },
         { name: 'giftBellsLoading', regex: /=== "christmas" && !([A-Za-z0-9$_]+)\) \{/ },
-        { name: 'playingGiftBells', regex: /return !!a && \(([A-Za-z0-9$_]+)\.length >= 3 && \1\.shift\(\)\.stop\(\)/ }
+        { name: 'playingGiftBells', regex: /return !!a && \(([A-Za-z0-9$_]+)\.length >= 3 && \1\.shift\(\)\.stop\(\)/ },
+        { name: 'renderHalfRate', regex: /renderHost\.send\(\["halfRate", ([A-Za-z0-9$_]+)\]\)/, after: true },
+        { name: 'touchControlLayout', regex: /var ([A-Za-z0-9$_]+) = \[\{\s*control: "fire",/ },
+        { name: 'lookTouchControls', regex: /var ([A-Za-z0-9$_]+) = new Set\(\["fire", "grenade"\]\)/ },
+        { name: 'isInstalledApp', regex: /var ([A-Za-z0-9$_]+) = \(\(\) => \{\s*const e = e => !!window\.matchMedia/ }
     ],
     commSwitch: [
         { name: 'cs_ee', regex: /if \(([A-Za-z0-9$_]+) > 0\) \{\s*[a-z] = / },

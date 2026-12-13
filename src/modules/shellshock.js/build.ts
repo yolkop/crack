@@ -10,6 +10,7 @@ import mappings, { type ClassMapping, type FunctionMapping } from './mappings';
 
 import { checkArrayOfObjects, collectBindingIdentifiers, getObjectKeys, sortClassMembers } from '../../util/ast';
 import { execMany } from '../../util/fastRegex';
+import nameLocals from '../../util/nameLocals';
 
 interface Decl {
     binding: Binding;
@@ -659,6 +660,8 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     const finalAst = parser.parse(code, { sourceType: 'module' });
     cleanup(finalAst, assigned);
     console.log('[cleanup] folded & inlined constants in', benchmark());
+
+    console.log(`[locals] named ${nameLocals(finalAst)} locals in`, benchmark());
 
     const allNames = [...mappings.classes, ...mappings.functions, ...mappings.objects, ...mappings.constants, ...mappings.variables, ...mappings.commSwitch].map(m => m.name);
     const unresolved = [...new Set(allNames)].filter(name => !assigned.has(name));

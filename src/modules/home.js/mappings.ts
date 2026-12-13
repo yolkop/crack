@@ -219,12 +219,16 @@ const mappings: Mappings = {
 
         { name: "getGiftProductImage", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*if \(e\.type === "bundle"\) \{\s*return "img\/store\/bundles\/"/, params: ["product"] },
         { name: "renderedGiftCanvases", regex: /if \([a-z] && !([a-zA-Z0-9$_]{1,2})\.has\([a-z]\)\) \{\s*\1\.add\([a-z]\);\s*setTimeout\(\(\) => extern\.renderItemToCanvas/ },
-        { name: "isGiftProductOwned", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*return !!e\.itemIds && e\.itemIds\.length !== 0 && extern\.catalog\.findItemsByIds/, params: ["product"] },
+        { name: "isGiftProductOwned", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*return function \(e, \{\s*findItemsByIds/, params: ["product"] },
         { name: "getGiftItemIcon", regex: /function ([a-zA-Z0-9$_]{1,2})\(e\) \{\s*return [a-zA-Z0-9$_]+\[[a-zA-Z0-9$_]+\([a-zA-Z0-9$_]+, e\.item_type_id\)\] \|\| "";/, params: ["item"] },
         { name: "sameListBy", regex: /function ([a-zA-Z0-9$_]{1,2})\(e, t, i\) \{\s*return e\.length === t\.length && e\.every\(/, params: ["listA", "listB", "keyOf"] },
         { name: "LOAD_BAR_PLAN", regex: /var ([a-zA-Z0-9$_]{1,2}) = \{\s*items: \[8, 800\],/ },
         { name: "LOAD_BAR_ACCOUNT_STEP", regex: /account: ([a-zA-Z0-9$_]{1,2})\s*\}, [a-zA-Z0-9$_]{1,2}\)/ },
-        { name: "respawnAdTestTimers", regex: /([a-zA-Z0-9$_]{1,2})\.forEach\(e => clearTimeout\(e\)\);\s*\1 = \[\];/ }
+        { name: "respawnAdTestTimers", regex: /([a-zA-Z0-9$_]{1,2})\.forEach\(e => clearTimeout\(e\)\);\s*\1 = \[\];/ },
+        { name: "ACCOUNT_BUTTON_CLASS", regex: /var ([a-zA-Z0-9$_]{1,2}) = "ss_button btn_blue bevel_blue btn-account-w-icon/ },
+        { name: "TOUCH_CONTROL_LAYOUT", regex: /var ([a-zA-Z0-9$_]{1,2}) = \[\{\s*control: "fire",/ },
+        { name: "textFitCache", regex: /([a-zA-Z0-9$_]{1,2})\.delete\(this\.\$refs\.title\)/ },
+        { name: "INSTALL_APP_STEPS", regex: /var ([a-zA-Z0-9$_]{1,2}) = \{\s*ios: \[\{\s*icon: "share",/ }
     ],
     topLevelFunctions: [
         // the root Vue app options factory - `buildVueOptions(e)` is called once with the

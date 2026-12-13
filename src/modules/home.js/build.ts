@@ -5,6 +5,7 @@ import * as t from '@babel/types';
 
 import mappings, { type QrFunctionSpec } from './mappings';
 import { addMapping, applyBindingRenames, type IdentifierMapping } from '../../util/ast';
+import nameLocals from '../../util/nameLocals';
 
 // dark-overlay -> DarkOverlay
 const kebabToPascal = (name: string): string => name
@@ -1279,6 +1280,9 @@ const buildMappedFile = async (inputJS: string): Promise<string> => {
     }
 
     benchmark('pass 8');
+
+    console.log(`named ${nameLocals(ast)} local(s)`);
+    benchmark('locals');
 
     const output = generate(ast, { retainLines: false, compact: false }).code;
     benchmark('generate');
